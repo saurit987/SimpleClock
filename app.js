@@ -11,12 +11,13 @@
   const MAX_BAND_BOTTOM = 75;
   const DEFAULT_BAND = { top: 43, bottom: 64 };
 
-  // Used only if browser geolocation is denied or unavailable.
-  // Replace these with your city and coordinates if you prefer a fixed fallback.
-  const FALLBACK_LOCATION = {
-    name: "San Francisco",
-    latitude: 37.7749,
-    longitude: -122.4194
+  // Fixed location: Howrah, West Bengal. Device geolocation is intentionally
+  // not used, so the dashboard always shows the same place.
+  const FIXED_LOCATION = {
+    name: "Howrah · West Bengal",
+    latitude: 22.58,
+    longitude: 88.3294,
+    fixed: true
   };
 
   const $ = (id) => document.getElementById(id);
@@ -64,9 +65,7 @@
     dataError: null,
     statusType: "info",
     wakeLockError: false,
-    calibrating: false,
-    locationPermission: "unknown",
-    locationAttemptAt: 0
+    calibrating: false
   };
 
   const timer = {
@@ -86,9 +85,6 @@
   let audioCtx = null;
   let previousClockDigits = null;
   let dialDrag = null;
-  let locationRequestInFlight = false;
-  let locationRetryTimer = 0;
-  let locationAttempts = 0;
 
   const shortTimeFmt = new Intl.DateTimeFormat(undefined, {
     hour: "2-digit",
@@ -339,11 +335,13 @@
   }
 
   function renderWeather() {
-    const place = !state.location
-      ? "LOCATING…"
-      : state.location.fallback
-        ? `${state.location.name} · FALLBACK`
-        : "CURRENT LOCATION";
+    const place = state.location?.fixed
+      ? state.location.name
+      : !state.location
+        ? "LOCATING…"
+        : state.location.fallback
+          ? `${state.location.name} · FALLBACK`
+          : "CURRENT LOCATION";
     placeNameEl.textContent = place;
     refreshLocationEl.classList.toggle("is-warning", Boolean(state.location?.fallback));
 
@@ -487,160 +485,7 @@
     refreshStatus();
   }
 
-  async function getGeolocationPermission() {
-    try {
-      if (!navigator.permissions || !navigator.permissions.query) return "unknown";
-      const status = await navigator.permissions.query({ name: "geolocation" });
-      return status.state;
-    } catch (error) {
-      return "unknown";
-    }
-  }
-
-  function getPosition() {
-    return new Promise((resolve) => {
-      let settled = false;
-      let watchdog = 0;
-
-      const finish = (nextLocation) => {
-        if (settled) return;
-        settled = true;
-        window.clearTimeout(watchdog);
-        resolve(nextLocation);
-      };
-
-      // Geolocation requires a secure context. On plain HTTP LAN addresses the
-      // browser intentionally withholds it, so say so instead of hanging.
-      if (!window.isSecureContext) {
-        finish({
-          ...FALLBACK_LOCATION,
-          fallback: true,
-          note: "Location requires HTTPS"
-        });
-        return;
-      }
-
-      if (!navigator.geolocation) {
-        finish({
-          ...FALLBACK_LOCATION,
-          fallback: true,
-          note: "Geolocation unavailable"
-        });
-        return;
-      }
-
-      // Some phones leave the permission prompt open and never invoke either
-      // callback. Give the fix a fair chance, then fall back so the dashboard
-      // still shows weather instead of freezing.
-      watchdog = window.setTimeout(() => {
-        finish({
-          ...FALLBACK_LOCATION,
-          fallback: true,
-          note: "Location timed out · tap ↻ to retry"
-        });
-      }, 6000);
-
-      try {
-        navigator.geolocation.getCurrentPosition(
-          (position) => {
-            finish({
-              latitude: position.coords.latitude,
-              longitude: position.coords.longitude,
-              fallback: false,
-              note: ""
-            });
-          },
-          (error) => {
-            const note =
-              error.code === 1
-                ? "Location blocked · check browser settings"
-                : error.code === 2
-                  ? "Location unavailable · tap ↻ to retry"
-                  : error.code === 3
-                    ? "Location timed out · tap ↻ to retry"
-                    : "Location unavailable · tap ↻ to retry";
-            finish({
-              ...FALLBACK_LOCATION,
-              fallback: true,
-              note
-            });
-          },
-          {
-            enableHighAccuracy: true,
-            timeout: 6000,
-            maximumAge: 0
-          }
-        );
-      } catch (error) {
-        finish({
-          ...FALLBACK_LOCATION,
-          fallback: true,
-          note: "Location unavailable · tap ↻ to retry"
-        });
-      }
-    });
-  }
-
-  async function requestLocation({ autoRetry = false } = {}) {
-    if (locationRequestInFlight) return false;
-
-    locationRequestInFlight = true;
-    window.clearTimeout(locationRetryTimer);
-    state.locationAttemptAt = Date.now();
-    showStatus("Updating location…", "info");
-
-    const next = await getPosition();
-    locationRequestInFlight = false;
-    state.location = next;
-    renderWeather();
-
-    if (!next.fallback) {
-      state.locationPermission = "granted";
-      locationAttempts = 0;
-      await loadAll();
-      return true;
-    }
-
-    const permission = await getGeolocationPermission();
-    state.locationPermission = permission;
-
-    const canAutoRetry = autoRetry && locationAttempts < 2 && permission !== "denied";
-    if (canAutoRetry) {
-      locationAttempts += 1;
-      locationRetryTimer = window.setTimeout(() => {
-        if (state.location === next) requestLocation({ autoRetry: true });
-      }, 1200);
-      return false;
-    }
-
-    refreshStatus();
-    await loadAll();
-    return false;
-  }
-
-  async function watchGeolocationPermission() {
-    try {
-      if (!navigator.permissions || !navigator.permissions.query) return;
-      const status = await navigator.permissions.query({ name: "geolocation" });
-
-      const onChange = () => {
-        if (status.state === "granted" && state.location?.fallback) {
-          requestLocation({ autoRetry: false });
-        }
-      };
-
-      if ("onchange" in status) {
-        status.onchange = onChange;
-      } else if (typeof status.addEventListener === "function") {
-        status.addEventListener("change", onChange);
-      }
-      if (status.state === "granted" && state.location?.fallback) {
-        requestLocation({ autoRetry: false });
-      }
-    } catch (error) {
-      // The Permissions API is optional; the refresh button still works.
-    }
-  }
+  // Location is fixed to Howrah; no browser geolocation is used.
 
   function formatDuration(ms) {
     const totalSeconds = Math.max(0, Math.ceil(ms / 1000));
@@ -1100,7 +945,7 @@
     startPauseEl.addEventListener("click", toggleTimer);
     resetTimerEl.addEventListener("click", resetTimer);
     minusMinEl.addEventListener("click", () => adjustTime(-1));
-    refreshLocationEl.addEventListener("click", () => requestLocation({ autoRetry: false }));
+    refreshLocationEl.addEventListener("click", () => loadAll());
 
     timerSelector.addEventListener("pointerdown", startDialDrag);
     timerSelector.addEventListener("pointermove", moveDialDrag);
@@ -1124,13 +969,6 @@
       requestWakeLock();
       syncTimer();
       updateClock();
-
-      if (state.location?.fallback && Date.now() - state.locationAttemptAt > 10000) {
-        getGeolocationPermission().then((permission) => {
-          if (permission !== "denied") requestLocation({ autoRetry: false });
-        });
-        return;
-      }
 
       const last = state.lastWeatherUpdate || state.lastAqiUpdate;
       if (last && Date.now() - last.getTime() > REFRESH_MS) loadAll();
@@ -1158,6 +996,7 @@
 
   async function init() {
     applyBand();
+    state.location = { ...FIXED_LOCATION, fallback: false, note: "" };
     updateClock();
     renderWeather();
     renderTimer();
@@ -1169,8 +1008,7 @@
     }, REFRESH_MS);
 
     await requestWakeLock();
-    await watchGeolocationPermission();
-    await requestLocation({ autoRetry: true });
+    await loadAll();
   }
 
   init();
