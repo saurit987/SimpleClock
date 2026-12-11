@@ -64,7 +64,9 @@
     dataError: null,
     statusType: "info",
     wakeLockError: false,
-    calibrating: false
+    calibrating: false,
+    locationPermission: "unknown",
+    locationAttemptAt: 0
   };
 
   const timer = {
@@ -84,6 +86,9 @@
   let audioCtx = null;
   let previousClockDigits = null;
   let dialDrag = null;
+  let locationRequestInFlight = false;
+  let locationRetryTimer = 0;
+  let locationAttempts = 0;
 
   const shortTimeFmt = new Intl.DateTimeFormat(undefined, {
     hour: "2-digit",
@@ -164,7 +169,7 @@
     let type = "info";
 
     if (state.location && state.location.fallback && state.location.note) {
-      parts.push(`${state.location.note} · using ${state.location.name}`);
+      parts.push(state.location.note);
       type = "warn";
     }
 
@@ -197,7 +202,8 @@
     const now = new Date();
     const hours = String(now.getHours()).padStart(2, "0");
     const minutes = String(now.getMinutes()).padStart(2, "0");
-    const digits = [hours[0], hours[1], minutes[0], minutes[1]];
+    const seconds = String(now.getSeconds()).padStart(2, "0");
+    const digits = [hours[0], hours[1], minutes[0], minutes[1], seconds[0], seconds[1]];
 
     dayNameEl.textContent = weekdayFmt.format(now);
     fullDateEl.textContent = dateFmt.format(now);
@@ -219,8 +225,17 @@
     previousClockDigits = digits;
     flipClockEl.setAttribute(
       "aria-label",
-      `Current time ${hours}:${minutes}, ${dayNameEl.textContent}, ${fullDateEl.textContent}`
+      `Current time ${hours}:${minutes}:${seconds}, ${dayNameEl.textContent}, ${fullDateEl.textContent}`
     );
+  }
+
+  function scheduleClockTick() {
+    const now = new Date();
+    const delay = 1000 - now.getMilliseconds();
+    window.setTimeout(() => {
+      updateClock();
+      scheduleClockTick();
+    }, delay);
   }
 
   function formatTemp(value) {
@@ -330,6 +345,7 @@
         ? `${state.location.name} · FALLBACK`
         : "CURRENT LOCATION";
     placeNameEl.textContent = place;
+    refreshLocationEl.classList.toggle("is-warning", Boolean(state.location?.fallback));
 
     const hasWeather = state.weather && Number.isFinite(state.weather.temperature);
     if (!hasWeather) {
@@ -471,6 +487,16 @@
     refreshStatus();
   }
 
+  async function getGeolocationPermission() {
+    try {
+      if (!navigator.permissions || !navigator.permissions.query) return "unknown";
+      const status = await navigator.permissions.query({ name: "geolocation" });
+      return status.state;
+    } catch (error) {
+      return "unknown";
+    }
+  }
+
   function getPosition() {
     return new Promise((resolve) => {
       let settled = false;
@@ -489,7 +515,7 @@
         finish({
           ...FALLBACK_LOCATION,
           fallback: true,
-          note: "Location requires HTTPS or localhost"
+          note: "Location requires HTTPS"
         });
         return;
       }
@@ -503,16 +529,16 @@
         return;
       }
 
-      // Some browsers/phone setups leave the permission prompt open and never
-      // invoke either callback. Do not let the dashboard freeze on LOCATING…;
-      // fall back and let the user retry with the refresh button.
+      // Some phones leave the permission prompt open and never invoke either
+      // callback. Give the fix a fair chance, then fall back so the dashboard
+      // still shows weather instead of freezing.
       watchdog = window.setTimeout(() => {
         finish({
           ...FALLBACK_LOCATION,
           fallback: true,
-          note: "Location timed out"
+          note: "Location timed out · tap ↻ to retry"
         });
-      }, 5000);
+      }, 6000);
 
       try {
         navigator.geolocation.getCurrentPosition(
@@ -527,12 +553,12 @@
           (error) => {
             const note =
               error.code === 1
-                ? "Location permission denied"
+                ? "Location blocked · check browser settings"
                 : error.code === 2
-                  ? "Location unavailable"
+                  ? "Location unavailable · tap ↻ to retry"
                   : error.code === 3
-                    ? "Location timed out"
-                    : "Location unavailable";
+                    ? "Location timed out · tap ↻ to retry"
+                    : "Location unavailable · tap ↻ to retry";
             finish({
               ...FALLBACK_LOCATION,
               fallback: true,
@@ -540,27 +566,80 @@
             });
           },
           {
-            enableHighAccuracy: false,
-            timeout: 4500,
-            maximumAge: 5 * 60 * 1000
+            enableHighAccuracy: true,
+            timeout: 6000,
+            maximumAge: 0
           }
         );
       } catch (error) {
         finish({
           ...FALLBACK_LOCATION,
           fallback: true,
-          note: "Location unavailable"
+          note: "Location unavailable · tap ↻ to retry"
         });
       }
     });
   }
 
-  async function refreshLocation() {
+  async function requestLocation({ autoRetry = false } = {}) {
+    if (locationRequestInFlight) return false;
+
+    locationRequestInFlight = true;
+    window.clearTimeout(locationRetryTimer);
+    state.locationAttemptAt = Date.now();
     showStatus("Updating location…", "info");
+
     const next = await getPosition();
+    locationRequestInFlight = false;
     state.location = next;
     renderWeather();
+
+    if (!next.fallback) {
+      state.locationPermission = "granted";
+      locationAttempts = 0;
+      await loadAll();
+      return true;
+    }
+
+    const permission = await getGeolocationPermission();
+    state.locationPermission = permission;
+
+    const canAutoRetry = autoRetry && locationAttempts < 2 && permission !== "denied";
+    if (canAutoRetry) {
+      locationAttempts += 1;
+      locationRetryTimer = window.setTimeout(() => {
+        if (state.location === next) requestLocation({ autoRetry: true });
+      }, 1200);
+      return false;
+    }
+
+    refreshStatus();
     await loadAll();
+    return false;
+  }
+
+  async function watchGeolocationPermission() {
+    try {
+      if (!navigator.permissions || !navigator.permissions.query) return;
+      const status = await navigator.permissions.query({ name: "geolocation" });
+
+      const onChange = () => {
+        if (status.state === "granted" && state.location?.fallback) {
+          requestLocation({ autoRetry: false });
+        }
+      };
+
+      if ("onchange" in status) {
+        status.onchange = onChange;
+      } else if (typeof status.addEventListener === "function") {
+        status.addEventListener("change", onChange);
+      }
+      if (status.state === "granted" && state.location?.fallback) {
+        requestLocation({ autoRetry: false });
+      }
+    } catch (error) {
+      // The Permissions API is optional; the refresh button still works.
+    }
   }
 
   function formatDuration(ms) {
@@ -1021,7 +1100,7 @@
     startPauseEl.addEventListener("click", toggleTimer);
     resetTimerEl.addEventListener("click", resetTimer);
     minusMinEl.addEventListener("click", () => adjustTime(-1));
-    refreshLocationEl.addEventListener("click", refreshLocation);
+    refreshLocationEl.addEventListener("click", () => requestLocation({ autoRetry: false }));
 
     timerSelector.addEventListener("pointerdown", startDialDrag);
     timerSelector.addEventListener("pointermove", moveDialDrag);
@@ -1044,6 +1123,15 @@
       if (document.visibilityState !== "visible") return;
       requestWakeLock();
       syncTimer();
+      updateClock();
+
+      if (state.location?.fallback && Date.now() - state.locationAttemptAt > 10000) {
+        getGeolocationPermission().then((permission) => {
+          if (permission !== "denied") requestLocation({ autoRetry: false });
+        });
+        return;
+      }
+
       const last = state.lastWeatherUpdate || state.lastAqiUpdate;
       if (last && Date.now() - last.getTime() > REFRESH_MS) loadAll();
     });
@@ -1061,7 +1149,7 @@
 
     if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
       window.addEventListener("load", () => {
-        navigator.serviceWorker.register("./sw.js").catch((error) => {
+        navigator.serviceWorker.register("./sw.js", { updateViaCache: "none" }).catch((error) => {
           console.warn("Service worker registration failed", error);
         });
       });
@@ -1075,17 +1163,14 @@
     renderTimer();
     bindEvents();
 
-    window.setInterval(updateClock, 1000);
+    scheduleClockTick();
     window.setInterval(() => {
       if (document.visibilityState === "visible") loadAll();
     }, REFRESH_MS);
 
     await requestWakeLock();
-    showStatus("Getting location…", "info");
-    state.location = await getPosition();
-    renderWeather();
-    refreshStatus();
-    await loadAll();
+    await watchGeolocationPermission();
+    await requestLocation({ autoRetry: true });
   }
 
   init();

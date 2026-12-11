@@ -287,19 +287,25 @@ button:focus-visible {
 .location-refresh {
   display: grid;
   flex: 0 0 auto;
-  width: 22px;
-  height: 22px;
+  width: 30px;
+  height: 30px;
   place-items: center;
   padding: 0;
   border: 1px solid rgba(255, 255, 255, 0.16);
   border-radius: 50%;
   background: rgba(255, 255, 255, 0.04);
   color: var(--muted);
-  font-size: clamp(13px, 2.8vh, 22px);
+  font-size: clamp(16px, 3.4vh, 24px);
   line-height: 1;
   cursor: pointer;
   touch-action: manipulation;
   transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+.location-refresh.is-warning {
+  border-color: rgba(255, 180, 84, 0.55);
+  background: rgba(255, 180, 84, 0.1);
+  color: #ffb454;
 }
 
 .location-refresh:hover {

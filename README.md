@@ -16,6 +16,12 @@ Geolocation only works in a secure context: HTTPS or `localhost`. If you open th
 
 On the phone, tapping the dashboard enters fullscreen. Tapping again exits. The page also requests the Wake Lock API and re-acquires it when the page becomes visible.
 
+## Clock and location
+
+The top clock shows hours, minutes, and seconds and updates on each second.
+
+If the location status says unavailable, blocked, or timed out, the app retries automatically and also watches for a permission change. The ↻ button retries manually. Geolocation requires HTTPS or `localhost`. If the device still cannot produce a fix, the dashboard keeps the last weather (or uses the fallback city) and explains the reason in the top zone instead of freezing. If you installed the PWA before an update, close and reopen it, or reinstall it, so the new service worker loads.
+
 ## Deploy on Vercel
 
 Import the GitHub repository in Vercel and use:
@@ -37,7 +43,7 @@ The calibration panels are clipped to the top and bottom zones, and the red over
 - Weather: Open-Meteo Forecast API, current temperature, apparent temperature, WMO weather code, day/night flag, and daily precipitation probability.
 - Air quality: Open-Meteo Air Quality API, `current=us_aqi` (US AQI).
 - Refresh: every 15 minutes. Failures keep the last values and show when they were updated. If both requests fail with no previous data, the dashboard says so.
-- Location: browser geolocation. It has a 5-second watchdog; if the browser never answers, or permission is denied/unavailable, the dashboard falls back to the configured `FALLBACK_LOCATION` in `app.js` and explains why in the top zone. Use the refresh button to retry. That fallback is currently San Francisco (37.7749, -122.4194); change it to your city/coordinates if you want a different fixed fallback.
+- Location: browser geolocation. It has a 6-second watchdog, up to two automatic retries, and a permission-change listener; if the browser never answers or permission is denied/unavailable, the dashboard falls back to the configured `FALLBACK_LOCATION` in `app.js`, explains why in the top zone, and the ↻ button retries manually. That fallback is currently San Francisco (37.7749, -122.4194); change it to your city/coordinates if you want a different fixed fallback.
 
 ## Files
 

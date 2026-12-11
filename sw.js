@@ -1,4 +1,4 @@
-const CACHE_NAME = "simpleclock-v1";
+const CACHE_NAME = "simpleclock-v2";
 const ASSETS = [
   "./",
   "./index.html",
