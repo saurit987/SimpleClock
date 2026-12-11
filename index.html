@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no">
+  <meta name="theme-color" content="#000000">
+  <meta name="application-name" content="SimpleClock">
+  <meta name="apple-mobile-web-app-title" content="SimpleClock">
+  <title>SimpleClock</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon-192.png" sizes="192x192">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <main class="app" id="app">
+    <section class="zone top-zone" id="topZone" aria-label="Current time">
+      <div class="zone-content" id="topDashboard">
+        <div class="status-line" id="topStatus" role="status" aria-live="polite" hidden></div>
+        <div class="clock-stage">
+          <div class="flip-clock" id="flipClock" role="timer" aria-label="Current time">
+            <div class="flip-unit">
+              <div class="flip-card" data-digit="0"><span>0</span></div>
+              <div class="flip-card" data-digit="0"><span>0</span></div>
+            </div>
+            <div class="flip-colon" aria-hidden="true">:</div>
+            <div class="flip-unit">
+              <div class="flip-card" data-digit="0"><span>0</span></div>
+              <div class="flip-card" data-digit="0"><span>0</span></div>
+            </div>
+          </div>
+        </div>
+        <div class="top-meta">
+          <span id="dayName">—</span>
+          <span id="fullDate">—</span>
+        </div>
+      </div>
+
+      <section class="calib-panel" id="calibTop" aria-label="Calibrate band top and bottom edges" hidden>
+        <div class="calib-inner">
+          <div class="calib-head">
+            <span class="calib-kicker">CALIBRATE</span>
+            <span class="calib-saved" id="calibSaved">AUTO-SAVED</span>
+          </div>
+          <p class="calib-hint">Move each edge in 0.5% steps.</p>
+          <div class="calib-edge">
+            <div class="calib-edge-copy">
+              <span class="calib-edge-name">TOP EDGE</span>
+              <span class="calib-edge-value"><span id="calibTopValue">43.0</span><small>%</small></span>
+            </div>
+            <div class="stepper">
+              <button type="button" data-edge="top" data-dir="-1" aria-label="Move top edge down">−</button>
+              <button type="button" data-edge="top" data-dir="1" aria-label="Move top edge up">+</button>
+            </div>
+          </div>
+          <div class="calib-edge">
+            <div class="calib-edge-copy">
+              <span class="calib-edge-name">BOTTOM EDGE</span>
+              <span class="calib-edge-value"><span id="calibBottomValue">64.0</span><small>%</small></span>
+            </div>
+            <div class="stepper">
+              <button type="button" data-edge="bottom" data-dir="-1" aria-label="Move bottom edge up">−</button>
+              <button type="button" data-edge="bottom" data-dir="1" aria-label="Move bottom edge down">+</button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </section>
+
+    <div class="dead-band" id="deadBand" aria-hidden="true"></div>
+
+    <section class="zone bottom-zone" id="bottomZone" aria-label="Weather and countdown timer">
+      <div class="zone-content" id="bottomDashboard">
+        <div class="weather" aria-label="Current weather">
+          <div class="weather-heading">
+            <span id="placeName">CURRENT LOCATION</span>
+            <button type="button" id="refreshLocation" class="location-refresh" aria-label="Update device location and weather">↻</button>
+            <span id="updatedAt" class="updated">UPDATED --:--</span>
+          </div>
+          <div class="weather-main">
+            <div class="condition-icon" id="conditionIcon"></div>
+            <div class="temp-block">
+              <div class="temp-line"><span id="temperature">--</span><span class="temp-unit">°C</span></div>
+              <div class="condition" id="condition">—</div>
+            </div>
+          </div>
+          <div class="weather-meta">
+            <div class="meta-item">
+              <span class="meta-label">FEELS LIKE</span>
+              <strong id="feelsLike">--°</strong>
+            </div>
+            <div class="meta-item">
+              <span class="meta-label">CHANCE OF RAIN</span>
+              <strong id="rainChance">--%</strong>
+            </div>
+            <div class="meta-item aqi-item">
+              <span class="meta-label">AQI · US</span>
+              <span class="aqi-value-row">
+                <strong id="aqiValue">--</strong>
+                <span class="aqi-label" id="aqiLabel">—</span>
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <div class="timer" role="group" aria-label="Countdown timer">
+          <div class="timer-selector" id="timerSelector" role="slider" tabindex="0" aria-label="Timer length" aria-valuemin="1" aria-valuemax="59" aria-valuenow="25" aria-valuetext="25 minutes">
+            <div class="dial-ticks" id="dialTicks" aria-hidden="true"></div>
+            <div class="dial-center">
+              <span class="dial-kicker">COUNTDOWN</span>
+              <span id="timeLeft">25:00</span>
+              <span class="dial-hint">ROTATE</span>
+            </div>
+          </div>
+          <div class="timer-controls" role="group" aria-label="Timer controls">
+            <button type="button" id="minusMin" aria-label="Subtract one minute">−1</button>
+            <button type="button" id="startPause" class="timer-primary">START</button>
+            <button type="button" id="resetTimer" aria-label="Reset timer">RESET</button>
+          </div>
+        </div>
+      </div>
+
+      <section class="calib-panel" id="calibBottom" aria-label="Calibrate swap and finish" hidden>
+        <div class="calib-inner">
+          <button type="button" class="calib-wide" id="swapBand">SWAP TOP / BOTTOM</button>
+          <div class="calib-actions">
+            <button type="button" id="resetBand">RESET</button>
+            <button type="button" class="primary" id="doneCalibration">DONE</button>
+          </div>
+        </div>
+      </section>
+    </section>
+  </main>
+
+  <div class="sr-only" id="liveRegion" aria-live="polite"></div>
+  <script src="app.js"></script>
+</body>
+</html>
