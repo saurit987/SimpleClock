@@ -2,7 +2,8 @@
   "use strict";
 
   const STORAGE_KEY = "simpleclock.dashboard.band.v1";
-  const REFRESH_MS = 15 * 60 * 1000;
+  // Refresh weather and AQI hourly.
+  const REFRESH_MS = 60 * 60 * 1000;
   const LONG_PRESS_MS = 1200;
   const MIN_BAND_GAP = 5;
   const MIN_BAND_TOP = 30;

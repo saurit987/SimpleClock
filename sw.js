@@ -1,4 +1,4 @@
-const CACHE_NAME = "simpleclock-v4";
+const CACHE_NAME = "simpleclock-v5";
 const ASSETS = [
   "./",
   "./index.html",
@@ -26,6 +26,13 @@ self.addEventListener("activate", (event) => {
 
 self.addEventListener("fetch", (event) => {
   if (event.request.method !== "GET") return;
+
+  // Only cache the app shell. Weather and AQI responses must come from the
+  // network, or the hourly refresh would keep serving stale data.
+  if (new URL(event.request.url).origin !== self.location.origin) {
+    event.respondWith(fetch(event.request));
+    return;
+  }
 
   event.respondWith(
     caches.match(event.request).then((cached) => {

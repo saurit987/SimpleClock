@@ -42,7 +42,7 @@ The calibration panels are clipped to the top and bottom zones, and the red over
 
 - Weather: Open-Meteo Forecast API, current temperature, apparent temperature, WMO weather code, day/night flag, and daily precipitation probability.
 - Air quality: Open-Meteo Air Quality API, `current=us_aqi` (US AQI).
-- Refresh: every 15 minutes. Failures keep the last values and show when they were updated. If both requests fail with no previous data, the dashboard says so.
+- Refresh: hourly. Failures keep the last values and show when they were updated. If both requests fail with no previous data, the dashboard says so.
 - Location: hardcoded to Howrah, West Bengal (22.58, 88.3294). No browser geolocation is requested. The ↻ button refreshes weather and AQI for Howrah.
 
 ## Files
