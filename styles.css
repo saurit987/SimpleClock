@@ -218,6 +218,8 @@ button:focus-visible {
 }
 
 .top-meta {
+  position: relative;
+  z-index: 2;
   display: flex;
   flex: 0 0 auto;
   align-items: baseline;
@@ -225,8 +227,9 @@ button:focus-visible {
   gap: 16px;
   padding: 0 clamp(18px, 3.2vw, 42px);
   overflow: hidden;
+  background: #000;
   color: rgba(255, 255, 255, 0.78);
-  font-size: clamp(17px, 4.2vh, 36px);
+  font-size: clamp(12px, min(4.2vh, 3.4vw), 36px);
   letter-spacing: 0.02em;
   line-height: 1.1;
   white-space: nowrap;
