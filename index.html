@@ -16,6 +16,10 @@
   <main class="app" id="app">
     <section class="zone top-zone" id="topZone" aria-label="Current time">
       <div class="zone-content" id="topDashboard">
+        <div class="top-meta">
+          <span id="dayName">—</span>
+          <span id="fullDate">—</span>
+        </div>
         <div class="status-line" id="topStatus" role="status" aria-live="polite" hidden></div>
         <div class="clock-stage">
           <div class="flip-clock" id="flipClock" role="timer" aria-label="Current time">
@@ -34,10 +38,6 @@
               <div class="flip-card" data-digit="0"><span>0</span></div>
             </div>
           </div>
-        </div>
-        <div class="top-meta">
-          <span id="dayName">—</span>
-          <span id="fullDate">—</span>
         </div>
       </div>
 
