@@ -58,5 +58,6 @@ The calibration panels are clipped to the top and bottom zones, and the red over
 ## Notes
 
 - No API key, no build step, no external font or icon requests.
-- The countdown uses Web Audio for the end chime; it needs a user gesture, which the START tap provides. The bottom-zone flash still happens if audio is blocked.
+- The main clock plays a quiet tick every second through Web Audio. Browsers require a tap or key press before audio can start, so the tick begins after your first interaction; the timer START tap also unlocks it.
+- When the countdown finishes, a 5-second alarm plays (alternating two tones in ten short beeps). Tapping anywhere on the screen stops it early. The alarm also stops if you reset, adjust or restart the timer. If audio is blocked, the bottom-zone flash still happens.
 - The countdown has no preset buttons. Use the large rotating dial (1–59 minutes) or the −1/START/PAUSE/RESET controls. ±1 minute adjusts the remaining time while running, or the remaining/base time when paused or ready. Maximum duration is 59 minutes.

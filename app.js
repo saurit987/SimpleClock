@@ -79,10 +79,15 @@
 
   let longPressTimer = 0;
   let pressContext = null;
+  let suppressFullscreenClick = false;
   let statusTimeout = 0;
   let flashTimer = 0;
   let wakeLock = null;
   let audioCtx = null;
+  let audioUnlocked = false;
+  let lastClockSecond = null;
+  let completionTone = null;
+  let completionToneTimer = 0;
   let previousClockDigits = null;
   let dialDrag = null;
 
@@ -200,6 +205,11 @@
     const minutes = String(now.getMinutes()).padStart(2, "0");
     const seconds = String(now.getSeconds()).padStart(2, "0");
     const digits = [hours[0], hours[1], minutes[0], minutes[1], seconds[0], seconds[1]];
+
+    if (lastClockSecond !== null && Number(seconds) !== lastClockSecond) {
+      playTick();
+    }
+    lastClockSecond = Number(seconds);
 
     dayNameEl.textContent = weekdayFmt.format(now);
     fullDateEl.textContent = dateFmt.format(now);
@@ -592,24 +602,96 @@
     return audioCtx;
   }
 
-  function playChime() {
+  function unlockAudio() {
+    if (audioUnlocked) return;
+    audioUnlocked = true;
+    ensureAudio();
+  }
+
+  const TICK_VOLUME = 0.035;
+  const COMPLETION_TONE_MS = 5000;
+
+  function playTick() {
+    if (!audioUnlocked || document.visibilityState !== "visible") return;
+    const ctx = ensureAudio();
+    if (!ctx || ctx.state !== "running") return;
+
+    const now = ctx.currentTime;
+    const oscillator = ctx.createOscillator();
+    const gain = ctx.createGain();
+
+    oscillator.type = "triangle";
+    oscillator.frequency.setValueAtTime(1900, now);
+    oscillator.frequency.exponentialRampToValueAtTime(700, now + 0.035);
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.exponentialRampToValueAtTime(TICK_VOLUME, now + 0.004);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.05);
+
+    oscillator.connect(gain).connect(ctx.destination);
+    oscillator.start(now);
+    oscillator.stop(now + 0.055);
+  }
+
+  function stopCompletionTone() {
+    window.clearTimeout(completionToneTimer);
+    completionToneTimer = 0;
+    if (!completionTone) return;
+
+    const { oscillators, master } = completionTone;
+    completionTone = null;
+    oscillators.forEach((oscillator) => {
+      try {
+        oscillator.stop();
+      } catch (error) {
+        // The oscillator may already have finished.
+      }
+    });
+    try {
+      master.disconnect();
+    } catch (error) {
+      // The node may already be disconnected.
+    }
+  }
+
+  function playCompletionTone() {
+    stopCompletionTone();
     const ctx = ensureAudio();
     if (!ctx) return;
 
-    const now = ctx.currentTime;
-    [880, 1108.73, 1318.51].forEach((frequency, index) => {
-      const start = now + index * 0.18;
+    const start = ctx.currentTime + 0.05;
+    const master = ctx.createGain();
+    master.gain.setValueAtTime(0.0001, start);
+    master.gain.exponentialRampToValueAtTime(0.28, start + 0.03);
+    master.gain.setValueAtTime(0.28, start + (COMPLETION_TONE_MS - 400) / 1000);
+    master.gain.exponentialRampToValueAtTime(0.0001, start + COMPLETION_TONE_MS / 1000);
+    master.connect(ctx.destination);
+
+    const oscillators = [];
+    const beepDuration = 0.16;
+    const beepGap = 0.34;
+    let time = start;
+    let beepIndex = 0;
+
+    while (time < start + COMPLETION_TONE_MS / 1000 - beepDuration - 0.05) {
       const oscillator = ctx.createOscillator();
       const gain = ctx.createGain();
+
       oscillator.type = "sine";
-      oscillator.frequency.value = frequency;
-      gain.gain.setValueAtTime(0.0001, start);
-      gain.gain.exponentialRampToValueAtTime(0.11, start + 0.02);
-      gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.55);
-      oscillator.connect(gain).connect(ctx.destination);
-      oscillator.start(start);
-      oscillator.stop(start + 0.6);
-    });
+      oscillator.frequency.value = beepIndex % 2 === 0 ? 1046.5 : 1318.51;
+      gain.gain.setValueAtTime(0.0001, time);
+      gain.gain.exponentialRampToValueAtTime(0.9, time + 0.012);
+      gain.gain.exponentialRampToValueAtTime(0.0001, time + beepDuration);
+
+      oscillator.connect(gain).connect(master);
+      oscillator.start(time);
+      oscillator.stop(time + beepDuration + 0.02);
+      oscillators.push(oscillator);
+      beepIndex += 1;
+      time += beepDuration + beepGap;
+    }
+
+    completionTone = { oscillators, master };
+    completionToneTimer = window.setTimeout(stopCompletionTone, COMPLETION_TONE_MS + 100);
   }
 
   function flashBottomZone() {
@@ -628,7 +710,7 @@
     timer.remainingMs = 0;
     stopTimerInterval();
     renderTimer();
-    playChime();
+    playCompletionTone();
     flashBottomZone();
     showStatus("Timer complete", "warn");
     announce("Countdown finished");
@@ -636,6 +718,7 @@
 
   function startTimer() {
     clearTimerCompleteStatus();
+    stopCompletionTone();
     if (timer.remainingMs <= 0) {
       timer.durationMs = timer.minutes * 60 * 1000;
       timer.remainingMs = timer.durationMs;
@@ -665,6 +748,7 @@
 
   function resetTimer() {
     clearTimerCompleteStatus();
+    stopCompletionTone();
     timer.running = false;
     stopTimerInterval();
     timer.remainingMs = timer.durationMs;
@@ -673,6 +757,7 @@
 
   function setMinutes(minutes) {
     clearTimerCompleteStatus();
+    stopCompletionTone();
     if (!Number.isFinite(minutes)) return;
     timer.running = false;
     stopTimerInterval();
@@ -684,6 +769,7 @@
 
   function adjustTime(deltaMinutes) {
     clearTimerCompleteStatus();
+    stopCompletionTone();
     const delta = deltaMinutes * 60 * 1000;
     const minMs = 60 * 1000;
     const maxMs = 59 * 60 * 1000;
@@ -915,11 +1001,25 @@
   }
 
   function bindEvents() {
+    app.addEventListener("pointerdown", unlockAudio, { once: true });
+    window.addEventListener("keydown", unlockAudio, { once: true });
+    app.addEventListener("pointerdown", () => {
+      if (!completionTone) {
+        suppressFullscreenClick = false;
+        return;
+      }
+      suppressFullscreenClick = true;
+      stopCompletionTone();
+    });
     app.addEventListener("pointerdown", handlePointerDown);
     app.addEventListener("pointermove", handlePointerMove);
     app.addEventListener("pointerup", handlePointerUp);
     app.addEventListener("pointercancel", handlePointerUp);
     app.addEventListener("click", (event) => {
+      if (suppressFullscreenClick) {
+        suppressFullscreenClick = false;
+        return;
+      }
       if (state.calibrating) {
         if (!event.target.closest(".calib-panel")) closeCalibration();
         return;
